@@ -191,6 +191,46 @@ class Helper
         return "{$scheme}://{$auth}@{$host}:{$port}?{$query}#{$name}\r\n";
     }
 
+    public static function buildSudokuUri($uuid, $server)
+    {
+        $settings = $server['network_settings'] ?? [];
+        $httpmask = $settings['httpmask'] ?? [];
+        $clientKey = (string)($settings['client_key'] ?? '');
+        if ($clientKey === '') {
+            return '';
+        }
+
+        $params = [
+            'v' => '1',
+            'aead' => $settings['aead'] ?? 'chacha20-poly1305',
+            'padding-min' => (int)($settings['padding_min'] ?? 5),
+            'padding-max' => (int)($settings['padding_max'] ?? 15),
+            'table-type' => $settings['ascii'] ?? 'prefer_entropy',
+            'pure-downlink' => !empty($settings['enable_pure_downlink']) ? '1' : '0',
+            'httpmask-disable' => !empty($httpmask['disable']) ? '1' : '0',
+            'httpmask-mode' => $httpmask['mode'] ?? 'auto',
+            'httpmask-tls' => !empty($httpmask['tls']) ? '1' : '0',
+            'httpmask-host' => $httpmask['host'] ?? '',
+            'path-root' => $httpmask['path_root'] ?? '',
+            'multiplex' => $settings['multiplex'] ?? 'off',
+        ];
+
+        $customTables = $settings['custom_tables'] ?? [];
+        if (is_array($customTables) && !empty($customTables)) {
+            $params['custom-tables'] = implode(',', array_values($customTables));
+        } elseif (!empty($settings['custom_table'])) {
+            $params['custom-table'] = $settings['custom_table'];
+        }
+
+        return self::buildUriString(
+            'sudoku',
+            rawurlencode($clientKey),
+            $server,
+            rawurlencode($server['name']),
+            $params
+        );
+    }
+
     public static function formatHost($host)
     {
         return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) ? "[$host]" : $host;

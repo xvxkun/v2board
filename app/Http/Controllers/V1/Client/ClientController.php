@@ -86,7 +86,7 @@ class ClientController extends Controller
     {
         $flag = $flag ?? '';
         $servers = $this->withoutNowhereServers($servers);
-        if (!$this->supportsSudoku($flag)) {
+        if (!$this->supportsSudoku($flag, $request)) {
             $servers = $this->withoutSudokuServers($servers);
         }
 
@@ -126,14 +126,22 @@ class ClientController extends Controller
         }));
     }
 
-    private function supportsSudoku(string $flag): bool
+    private function supportsSudoku(string $flag, Request $request): bool
     {
         foreach (['meta', 'nyanpasu', 'verge'] as $supportedFlag) {
             if (strpos($flag, $supportedFlag) !== false) {
                 return true;
             }
         }
-        return false;
+
+        $capabilities = preg_split(
+            '/\s*,\s*/',
+            strtolower((string)$request->header('X-Feisu-Protocol-Capabilities', '')),
+            -1,
+            PREG_SPLIT_NO_EMPTY
+        );
+
+        return in_array('sudoku/1', $capabilities, true);
     }
 
     private function supportsNowhere(Request $request, $user): bool
