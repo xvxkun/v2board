@@ -9,11 +9,13 @@ class Singbox
     private $servers;
     private $user;
     private $config;
+    private $clientVersion;
 
     public function __construct($user, $servers, array $options = null)
     {
         $this->user = $user;
         $this->servers = $servers;
+        $this->clientVersion = $options['version'] ?? null;
     }
 
     public function handle()
@@ -74,6 +76,12 @@ class Singbox
                 case 'anytls':
                     $anytlsConfig = $this->buildAnyTLS($this->user['uuid'], $item);
                     $proxies[] = $anytlsConfig;
+                    break;
+                case 'naive':
+                    if ($this->clientVersion === null || version_compare($this->clientVersion, '1.13.0', '>=')) {
+                        $naiveConfig = $this->buildNaive($this->user['uuid'], $item);
+                        $proxies[] = $naiveConfig;
+                    }
                     break;
                 case 'hysteria':
                     $hysteriaConfig = $this->buildHysteria($this->user['uuid'], $item, $this->user);
@@ -414,6 +422,36 @@ class Singbox
                 if (isset($grpcSettings['serviceName'])) $array['transport']['service_name'] = $grpcSettings['serviceName'];
             }
         }
+        return $array;
+    }
+
+    protected function buildNaive($password, $server)
+    {
+        $tlsSettings = $server['tls_settings'] ?? [];
+        $networkSettings = $server['network_settings'] ?? [];
+        $array = [
+            'tag' => $server['name'],
+            'type' => 'naive',
+            'server' => $server['host'],
+            'server_port' => (int)$server['port'],
+            'username' => Helper::naiveUsername($password),
+            'password' => $password,
+            'domain_resolver' => 'local',
+            'tls' => [
+                'enabled' => true,
+                'server_name' => $tlsSettings['server_name'] ?? '',
+                'insecure' => false,
+                'alpn' => ['h2'],
+            ],
+        ];
+        $insecureConcurrency = (int)($networkSettings['insecure_concurrency'] ?? 0);
+        if ($insecureConcurrency > 0) {
+            $array['insecure_concurrency'] = $insecureConcurrency;
+        }
+        if (!empty($networkSettings['udp_over_tcp'])) {
+            $array['udp_over_tcp'] = true;
+        }
+
         return $array;
     }
 

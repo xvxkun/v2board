@@ -106040,6 +106040,39 @@
                 switch (this.state.childDrawer.type) {
                 case "network_settings":
                     var r = {
+                        mieru: JSON.stringify({
+                            mtu: 1400,
+                            multiplexing: "MULTIPLEXING_LOW",
+                            handshake_mode: "HANDSHAKE_STANDARD",
+                            udp: true
+                        }, null, 4),
+                        mix: JSON.stringify({
+                            up: "udp",
+                            down: "udp",
+                            pool: 0,
+                            alpn: "now/1"
+                        }, null, 4),
+                        sudoku: JSON.stringify({
+                            server_key: "",
+                            client_key: "",
+                            aead: "chacha20-poly1305",
+                            padding_min: 5,
+                            padding_max: 15,
+                            ascii: "prefer_entropy",
+                            custom_table: "",
+                            custom_tables: [],
+                            enable_pure_downlink: true,
+                            multiplex: "off",
+                            fallback_address: "127.0.0.1:80",
+                            suspicious_action: "fallback",
+                            httpmask: {
+                                disable: false,
+                                mode: "auto",
+                                tls: false,
+                                host: "",
+                                path_root: ""
+                            }
+                        }, null, 4),
                         tcp: JSON.stringify({
                             acceptProxyProtocol: false,
                             header: {
@@ -106068,6 +106101,12 @@
                         grpc: JSON.stringify({
                             serviceName: "GunService"
                         }, null, 4),
+                        mc1: JSON.stringify({
+                            host: "example.com",
+                            mode: "auto",
+                            path: "/path",
+                            cidrSegments: ["127.0.0.0/24"]
+                        }, null, 4),
                         httpupgrade: JSON.stringify({
                             acceptProxyProtocol: false,
                             path: "/",
@@ -106078,6 +106117,14 @@
                             host: "xtls.github.io",
                             mode: "auto",
                             extra: {}
+                        }, null, 4),
+                        mundordp: JSON.stringify({
+                            username: "MundoUser",
+                            certificateFingerprint: "",
+                            fakeTitle: "",
+                            fakeMessage: "",
+                            acceptProxyProtocol: false,
+                            useTLSCertificate: false
                         }, null, 4)
                     };
                     return y.a.createElement("div", {
@@ -106085,11 +106132,11 @@
                     }, y.a.createElement("div", {
                         className: "form-group"
                     }, y.a.createElement("label", null, "\u534f\u8bae\u8be6\u7ec6\u914d\u7f6e", y.a.createElement("a", {
-                        href: "https://www.v2ray.com/chapter_02/05_transport.html"
+                        href: this.state.server.protocol === "sudoku" ? "https://github.com/SUDOKU-ASCII/sudoku/blob/main/configs/README.zh_CN.md" : "https://www.v2ray.com/chapter_02/05_transport.html"
                     }, y.a.createElement(m["a"], {
                         type: "link"
                     }), "\u53c2\u8003")), y.a.createElement(F.a, {
-                        placeholder: (null == r || void 0 === r ? void 0 : r[this.state.server.network]) || "",
+                        placeholder: (null == r || void 0 === r ? void 0 : r[this.state.server.protocol === "mieru" ? "mieru" : this.state.server.protocol === "sudoku" ? "sudoku" : this.state.server.network]) || "",
                         mode: "json",
                         theme: "github",
                         fontSize: 14,
@@ -106159,7 +106206,76 @@
                 }
             }
             formChange(e, t) {
-                if (e === "protocol" && ["anytls", "hysteria2", "trojan", "tuic"].includes(t)) {
+                if (e === "protocol" && t === "mieru") {
+                    this.setState({
+                        server: I()({}, this.state.server, {
+                            protocol: t,
+                            tls: 0,
+                            network: "tcp",
+                            network_settings: JSON.stringify({
+                                mtu: 1400,
+                                multiplexing: "MULTIPLEXING_LOW",
+                                handshake_mode: "HANDSHAKE_STANDARD",
+                                udp: true
+                            }, null, 2)
+                        })
+                    });
+                } else if (e === "protocol" && t === "naive") {
+                    this.setState({
+                        server: I()({}, this.state.server, {
+                            protocol: t,
+                            tls: 1,
+                            network: "tcp",
+                            network_settings: JSON.stringify({
+                                insecure_concurrency: 0,
+                                udp_over_tcp: false
+                            }, null, 2)
+                        })
+                    });
+                } else if (e === "protocol" && t === "sudoku") {
+                    this.setState({
+                        server: I()({}, this.state.server, {
+                            protocol: t,
+                            tls: 0,
+                            network: "tcp",
+                            network_settings: JSON.stringify({
+                                server_key: "",
+                                client_key: "",
+                                aead: "chacha20-poly1305",
+                                padding_min: 5,
+                                padding_max: 15,
+                                ascii: "prefer_entropy",
+                                custom_table: "",
+                                custom_tables: [],
+                                enable_pure_downlink: true,
+                                multiplex: "off",
+                                fallback_address: "127.0.0.1:80",
+                                suspicious_action: "fallback",
+                                httpmask: {
+                                    disable: false,
+                                    mode: "auto",
+                                    tls: false,
+                                    host: "",
+                                    path_root: ""
+                                }
+                            }, null, 2)
+                        })
+                    });
+                } else if (e === "protocol" && t === "nowhere") {
+                    this.setState({
+                        server: I()({}, this.state.server, {
+                            protocol: t,
+                            tls: 1,
+                            network: "mix",
+                            network_settings: JSON.stringify({
+                                up: "udp",
+                                down: "udp",
+                                pool: 0,
+                                alpn: "now/1"
+                            }, null, 2)
+                        })
+                    });
+                } else if (e === "protocol" && ["anytls", "hysteria2", "trojan", "tuic", "mx"].includes(t)) {
                     this.setState({
                         server: I()({}, this.state.server, {
                             protocol: t,
@@ -106301,6 +106417,21 @@
                     key: 0,
                     value: "anytls"
                 }, "AnyTLS"), y.a.createElement(N["a"].Option, {
+                    key: 7,
+                    value: "mieru"
+                }, "Mieru"), y.a.createElement(N["a"].Option, {
+                    key: 8,
+                    value: "naive"
+                }, "NaiveProxy"), y.a.createElement(N["a"].Option, {
+                    key: 9,
+                    value: "mx"
+                }, "Mundo X (MX)"), y.a.createElement(N["a"].Option, {
+                    key: 10,
+                    value: "nowhere"
+                }, "Nowhere"), y.a.createElement(N["a"].Option, {
+                    key: 11,
+                    value: "sudoku"
+                }, "Sudoku"), y.a.createElement(N["a"].Option, {
                     key: 1,
                     value: "hysteria2"
                 }, "Hysteria2"), y.a.createElement(N["a"].Option, {
@@ -106318,24 +106449,24 @@
                 }, "VLess"), y.a.createElement(N["a"].Option, {
                     key: 6,
                     value: "vmess"
-                }, "VMess"))), e.protocol != null && e.protocol != "shadowsocks" && y.a.createElement("div", {
+                }, "VMess"))), e.protocol != null && e.protocol != "shadowsocks" && e.protocol != "mieru" && e.protocol != "sudoku" && y.a.createElement("div", {
                     className: "form-group col-md-6 col-xs-12"
-                }, y.a.createElement("label", null, "\u5b89\u5168\u6027 ", (parseInt(e.tls) != 0 || e.protocol == "hysteria2" || e.protocol == "trojan" || e.protocol == "tuic") && y.a.createElement("a", {
+                }, y.a.createElement("label", null, "\u5b89\u5168\u6027 ", (parseInt(e.tls) != 0 || e.protocol == "hysteria2" || e.protocol == "trojan" || e.protocol == "tuic" || e.protocol == "mx" || e.protocol == "nowhere") && y.a.createElement("a", {
                     href: "javascript:void(0);",
                     onClick: ()=>this.showChildDrawer("\u7f16\u8f91\u5b89\u5168\u6027\u914d\u7f6e", "tls_settings")
                 }, "\u7f16\u8f91\u914d\u7f6e")), y.a.createElement(N["a"], {
-                    value: parseInt(e.tls) || (e.protocol == "hysteria2" || e.protocol == "trojan" || e.protocol == "tuic" ? 1 : 0),
+                    value: parseInt(e.tls) || (e.protocol == "hysteria2" || e.protocol == "trojan" || e.protocol == "tuic" || e.protocol == "mx" || e.protocol == "nowhere" ? 1 : 0),
                     style: {
                         width: "100%"
                     },
                     onChange: e=>this.formChange("tls", e)
-                }, (e.protocol == "vless" || e.protocol == "vmess") && y.a.createElement(N["a"].Option, {
+                }, (e.protocol == "vless" || e.protocol == "vmess" || e.protocol == "mx") && y.a.createElement(N["a"].Option, {
                     key: 0,
                     value: 0
                 }, "\u65e0"), y.a.createElement(N["a"].Option, {
                     key: 1,
                     value: 1
-                }, "TLS"), (e.protocol == "vless" || e.protocol == "anytls") && y.a.createElement(N["a"].Option, {
+                }, "TLS"), (e.protocol == "vless" || e.protocol == "anytls" || e.protocol == "mx") && y.a.createElement(N["a"].Option, {
                     key: 2,
                     value: 2
                 }, "Reality")))), e.protocol == "shadowsocks" && y.a.createElement("div", {
@@ -106370,17 +106501,25 @@
                         width: "100%"
                     },
                     onChange: e=>this.formChange("network", e)
-                }, y.a.createElement(N["a"].Option, {
+                }, e.protocol != "nowhere" && y.a.createElement(N["a"].Option, {
                     value: "tcp"
-                }, "TCP"), y.a.createElement(N["a"].Option, {
+                }, "TCP"), e.protocol == "nowhere" && y.a.createElement(N["a"].Option, {
+                    value: "mix"
+                }, "TLS + QUIC (Mix)"), e.protocol == "mieru" && y.a.createElement(N["a"].Option, {
+                    value: "udp"
+                }, "UDP"), e.protocol != "mieru" && e.protocol != "naive" && e.protocol != "nowhere" && e.protocol != "sudoku" && y.a.createElement(N["a"].Option, {
                     value: "ws"
-                }, "WebSocket"), y.a.createElement(N["a"].Option, {
+                }, "WebSocket"), e.protocol != "mieru" && e.protocol != "naive" && e.protocol != "nowhere" && e.protocol != "sudoku" && y.a.createElement(N["a"].Option, {
                     value: "grpc"
-                }, "gRPC"), e.protocol != "trojan" && y.a.createElement(N["a"].Option, {
+                }, "gRPC"), e.protocol == "mx" && y.a.createElement(N["a"].Option, {
+                    value: "mc1"
+                }, "Mundo Connect 1"), e.protocol != "trojan" && e.protocol != "mieru" && e.protocol != "naive" && e.protocol != "nowhere" && e.protocol != "sudoku" && y.a.createElement(N["a"].Option, {
                     value: "httpupgrade"
-                }, "HTTPUpgrade"), e.protocol != "trojan" && y.a.createElement(N["a"].Option, {
+                }, "HTTPUpgrade"), e.protocol != "trojan" && e.protocol != "mieru" && e.protocol != "naive" && e.protocol != "nowhere" && e.protocol != "sudoku" && y.a.createElement(N["a"].Option, {
                     value: "xhttp"
-                }, "XHTTP")))), y.a.createElement("div", {
+                }, "XHTTP"), e.protocol == "mx" && y.a.createElement(N["a"].Option, {
+                    value: "mundordp"
+                }, "Mundo RDP")))), y.a.createElement("div", {
                     className: "form-group"
                 }, e.network != null && (e.network == "xhttp" || e.network == "ws" || e.network == "grpc") && y.a.createElement("label", null, "\u4fe1\u4efb\u7684XFF\u5934\u90e8(\u83b7\u53d6\u771f\u5b9eIP)"), y.a.createElement(N["a"], {
                     mode: "tags",

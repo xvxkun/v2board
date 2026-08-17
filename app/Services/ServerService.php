@@ -217,9 +217,60 @@ class ServerService
                     $v2node[$key]['encryption_settings'] = array_diff_key($v2node[$key]['encryption_settings'], array('private_key' => ''));
                 }
             }
+            if ($v['protocol'] === 'sudoku' && isset($v2node[$key]['network_settings'])) {
+                $networkSettings = $v2node[$key]['network_settings'];
+                if (is_array($networkSettings)) {
+                    unset($networkSettings['server_key']);
+                    $v2node[$key]['network_settings'] = $networkSettings;
+                }
+            }
             $servers[] = $v2node[$key]->toArray();
         }
         return $servers;
+    }
+
+    public function getHiddenFsninjaServer(User $user, int $serverId): ?array
+    {
+        if ($serverId < 1) return null;
+        $server = ServerV2node::where('id', $serverId)
+            ->where('show', 0)
+            ->where('protocol', 'fsninja')
+            ->first();
+        if (!$server) return null;
+        if (!in_array($user->group_id, $server->group_id ?? [], true)) return null;
+        $server['type'] = 'v2node';
+        if (isset($server['tls_settings'])) {
+            $server['tls_settings'] = array_diff_key(
+                $server['tls_settings'],
+                array_flip(['private_key', 'ech_key'])
+            );
+        }
+        if (isset($server['encryption_settings']['private_key'])) {
+            unset($server['encryption_settings']['private_key']);
+        }
+        return $server->toArray();
+    }
+
+    public function getHiddenNowhereServer(User $user, int $serverId): ?array
+    {
+        if ($serverId < 1) return null;
+        $server = ServerV2node::where('id', $serverId)
+            ->where('show', 0)
+            ->where('protocol', 'nowhere')
+            ->first();
+        if (!$server) return null;
+        if (!in_array($user->group_id, $server->group_id ?? [], true)) return null;
+        $server['type'] = 'v2node';
+        if (isset($server['tls_settings'])) {
+            $server['tls_settings'] = array_diff_key(
+                $server['tls_settings'],
+                array_flip(['private_key', 'ech_key'])
+            );
+        }
+        if (isset($server['encryption_settings']['private_key'])) {
+            unset($server['encryption_settings']['private_key']);
+        }
+        return $server->toArray();
     }
 
     public function getAvailableServers(User $user)
@@ -248,8 +299,17 @@ class ServerService
         }, $servers);
     }
 
-    public function getAvailableUsers($groupId)
+    public function getAvailableUsers($groupId, bool $includeTrafficQuota = false)
     {
+        $columns = [
+            'id',
+            'uuid',
+            'speed_limit',
+            'device_limit'
+        ];
+        if ($includeTrafficQuota) {
+            $columns = array_merge($columns, ['u', 'd', 'transfer_enable']);
+        }
         return User::whereIn('group_id', $groupId)
             ->whereRaw('u + d < transfer_enable')
             ->where(function ($query) {
@@ -257,12 +317,7 @@ class ServerService
                     ->orWhere('expired_at', NULL);
             })
             ->where('banned', 0)
-            ->select([
-                'id',
-                'uuid',
-                'speed_limit',
-                'device_limit'
-            ])
+            ->select($columns)
             ->get();
     }
 

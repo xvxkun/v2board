@@ -65,6 +65,14 @@ class ClashVerge
                     $proxy[] = self::buildAnyTLS($user['uuid'], $item);
                     $proxies[] = $item['name'];
                     break;
+                case 'mieru':
+                    $proxy[] = self::buildMieru($user['uuid'], $item);
+                    $proxies[] = $item['name'];
+                    break;
+                case 'sudoku':
+                    $proxy[] = ClashMeta::buildSudoku($item);
+                    $proxies[] = $item['name'];
+                    break;
                 case 'hysteria':
                     $proxy[] = self::buildHysteria($user['uuid'], $item);
                     $proxies[] = $item['name'];
@@ -415,6 +423,29 @@ class ClashVerge
         $tlsSettings = $server['tls_settings'] ?? [];
         $array['sni'] = $server['server_name'] ?? ($tlsSettings['server_name'] ?? '');
         $array['skip-cert-verify'] = ($server['insecure'] ?? ($tlsSettings['allow_insecure'] ?? 0)) == 1 ? true : false;
+        return $array;
+    }
+
+    public static function buildMieru($password, $server)
+    {
+        $settings = $server['network_settings'] ?? [];
+        $array = [
+            'name' => $server['name'],
+            'type' => 'mieru',
+            'server' => $server['host'],
+            'transport' => strtoupper($server['network'] ?? 'tcp'),
+            'udp' => (bool)($settings['udp'] ?? true),
+            'username' => Helper::mieruUsername($password),
+            'password' => $password,
+            'multiplexing' => $settings['multiplexing'] ?? 'MULTIPLEXING_LOW',
+        ];
+
+        if (strpos((string)$server['port'], '-') !== false) {
+            $array['port-range'] = (string)$server['port'];
+        } else {
+            $array['port'] = (int)$server['port'];
+        }
+
         return $array;
     }
 
