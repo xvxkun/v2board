@@ -106052,6 +106052,12 @@
                 switch (this.state.childDrawer.type) {
                 case "network_settings":
                     var r = {
+                        mix: JSON.stringify({
+                            up: "udp",
+                            down: "udp",
+                            pool: 0,
+                            alpn: "now/1"
+                        }, null, 4),
                         tcp: JSON.stringify({
                             acceptProxyProtocol: false,
                             header: {
@@ -106171,11 +106177,35 @@
                 }
             }
             formChange(e, t) {
-                if (e === "protocol" && ["anytls", "hysteria2", "trojan", "tuic"].includes(t)) {
+                if (e === "protocol" && t === "nowhere") {
                     this.setState({
                         server: I()({}, this.state.server, {
                             protocol: t,
-                            tls: 1
+                            tls: 1,
+                            network: "mix",
+                            network_settings: JSON.stringify({
+                                up: "udp",
+                                down: "udp",
+                                pool: 0,
+                                alpn: "now/1"
+                            }, null, 2)
+                        })
+                    });
+                } else if (e === "protocol" && ["anytls", "hysteria2", "trojan", "tuic"].includes(t)) {
+                    this.setState({
+                        server: I()({}, this.state.server, {
+                            protocol: t,
+                            tls: 1,
+                            network: this.state.server.network === "mix" ? "tcp" : this.state.server.network,
+                            network_settings: this.state.server.network === "mix" ? null : this.state.server.network_settings
+                        })
+                    });
+                } else if (e === "protocol" && this.state.server.network === "mix") {
+                    this.setState({
+                        server: I()({}, this.state.server, {
+                            protocol: t,
+                            network: "tcp",
+                            network_settings: null
                         })
                     });
                 } else {
@@ -106313,6 +106343,9 @@
                     key: 0,
                     value: "anytls"
                 }, "AnyTLS"), y.a.createElement(N["a"].Option, {
+                    key: 7,
+                    value: "nowhere"
+                }, "Nowhere"), y.a.createElement(N["a"].Option, {
                     key: 1,
                     value: "hysteria2"
                 }, "Hysteria2"), y.a.createElement(N["a"].Option, {
@@ -106332,11 +106365,11 @@
                     value: "vmess"
                 }, "VMess"))), e.protocol != null && e.protocol != "shadowsocks" && y.a.createElement("div", {
                     className: "form-group col-md-6 col-xs-12"
-                }, y.a.createElement("label", null, "\u5b89\u5168\u6027 ", (parseInt(e.tls) != 0 || e.protocol == "hysteria2" || e.protocol == "trojan" || e.protocol == "tuic") && y.a.createElement("a", {
+                }, y.a.createElement("label", null, "\u5b89\u5168\u6027 ", (parseInt(e.tls) != 0 || e.protocol == "hysteria2" || e.protocol == "trojan" || e.protocol == "tuic" || e.protocol == "nowhere") && y.a.createElement("a", {
                     href: "javascript:void(0);",
                     onClick: ()=>this.showChildDrawer("\u7f16\u8f91\u5b89\u5168\u6027\u914d\u7f6e", "tls_settings")
                 }, "\u7f16\u8f91\u914d\u7f6e")), y.a.createElement(N["a"], {
-                    value: parseInt(e.tls) || (e.protocol == "hysteria2" || e.protocol == "trojan" || e.protocol == "tuic" ? 1 : 0),
+                    value: parseInt(e.tls) || (e.protocol == "hysteria2" || e.protocol == "trojan" || e.protocol == "tuic" || e.protocol == "nowhere" ? 1 : 0),
                     style: {
                         width: "100%"
                     },
@@ -106382,15 +106415,17 @@
                         width: "100%"
                     },
                     onChange: e=>this.formChange("network", e)
-                }, y.a.createElement(N["a"].Option, {
+                }, e.protocol != "nowhere" && y.a.createElement(N["a"].Option, {
                     value: "tcp"
-                }, "TCP"), y.a.createElement(N["a"].Option, {
+                }, "TCP"), e.protocol == "nowhere" && y.a.createElement(N["a"].Option, {
+                    value: "mix"
+                }, "TLS + QUIC (Mix)"), e.protocol != "nowhere" && y.a.createElement(N["a"].Option, {
                     value: "ws"
-                }, "WebSocket"), y.a.createElement(N["a"].Option, {
+                }, "WebSocket"), e.protocol != "nowhere" && y.a.createElement(N["a"].Option, {
                     value: "grpc"
-                }, "gRPC"), e.protocol != "trojan" && y.a.createElement(N["a"].Option, {
+                }, "gRPC"), e.protocol != "trojan" && e.protocol != "nowhere" && y.a.createElement(N["a"].Option, {
                     value: "httpupgrade"
-                }, "HTTPUpgrade"), e.protocol != "trojan" && y.a.createElement(N["a"].Option, {
+                }, "HTTPUpgrade"), e.protocol != "trojan" && e.protocol != "nowhere" && y.a.createElement(N["a"].Option, {
                     value: "xhttp"
                 }, "XHTTP")))), y.a.createElement("div", {
                     className: "form-group"

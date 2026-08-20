@@ -2,6 +2,16 @@
 
 [![](https://img.shields.io/badge/TgChat-@UnOfficialV2board讨论-blue.svg)](https://t.me/unofficialV2board)
 
+## xiaov2b 自维护分支
+
+`xiaov2b` 从 [wyx2685/v2board](https://github.com/wyx2685/v2board) 当前主线维护，
+用于沉淀自有功能，同时保留清晰的上游同步、验证和回滚记录。
+
+- 维护仓库：[xvxkun/v2board](https://github.com/xvxkun/v2board)
+- 维护分支：`xiaov2b`
+- 当前自有功能：Nowhere 协议面板支持（默认关闭、隐藏灰度）
+- 完整功能说明、配置、验证和更新流程：[XIAOV2B.md](XIAOV2B.md)
+
 ## 本分支支持的后端
  - [修改版V2bX](https://github.com/wyx2685/V2bX)
  - [v2node](https://github.com/wyx2685/v2node)

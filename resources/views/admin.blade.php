@@ -30,7 +30,7 @@
 <div id="root"></div>
 <script src="/assets/admin/vendors.async.js?v={{$version}}"></script>
 <script src="/assets/admin/components.async.js?v={{$version}}"></script>
-<script src="/assets/admin/umi.js?v={{$version}}"></script>
+<script src="/assets/admin/umi.js?v={{$version}}&build=xiaov2b-nowhere-20260820"></script>
 </body>
 
 </html>

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\V1\Client;
 
 use App\Http\Controllers\Controller;
 use App\Protocols\General;
+use App\Protocols\Nowhere;
 use App\Protocols\Singbox\Singbox;
 use App\Protocols\Singbox\SingboxOld;
 use App\Protocols\ClashMeta;
@@ -24,7 +25,18 @@ class ClientController extends Controller
         $userService = new UserService();
         if ($userService->isAvailable($user)) {
             $serverService = new ServerService();
-            $servers = $serverService->getAvailableServers($user);
+            $servers = $this->withoutNowhereServers(
+                $serverService->getAvailableServers($user)
+            );
+            if ($this->supportsNowhere($request, $user)) {
+                $hiddenServers = $serverService->getHiddenNowhereServers(
+                    $user,
+                    (array)config('nowhere.subscription_node_ids', [])
+                );
+                if ($hiddenServers) {
+                    return (new Nowhere($user, $servers, $hiddenServers))->handle();
+                }
+            }
             if($flag) {
                 if (!strpos($flag, 'sing')) {
                     $this->setSubscribeInfoToServers($servers, $user);
@@ -52,6 +64,29 @@ class ClientController extends Controller
             $class = new General($user, $servers);
             return $class->handle();
         }
+    }
+
+    private function withoutNowhereServers(array $servers): array
+    {
+        return array_values(array_filter($servers, function ($server) {
+            return !(($server['type'] ?? null) === 'v2node'
+                && ($server['protocol'] ?? null) === 'nowhere');
+        }));
+    }
+
+    private function supportsNowhere(Request $request, $user): bool
+    {
+        if (!config('nowhere.subscription_enabled', false)) {
+            return false;
+        }
+        if (strtolower(trim((string)$request->header('User-Agent', ''))) !== 'anywhere') {
+            return false;
+        }
+        $testUserIds = array_map(
+            'intval',
+            (array)config('nowhere.subscription_test_user_ids', [])
+        );
+        return in_array((int)$user['id'], $testUserIds, true);
     }
 
     private function setSubscribeInfoToServers(&$servers, $user)

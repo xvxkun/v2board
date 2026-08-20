@@ -248,8 +248,53 @@ class ServerService
         }, $servers);
     }
 
-    public function getAvailableUsers($groupId)
+    public function getHiddenNowhereServers(User $user, array $serverIds): array
     {
+        $serverIds = array_values(array_unique(array_filter(
+            array_map('intval', $serverIds),
+            function ($id) {
+                return $id > 0;
+            }
+        )));
+        if (!$serverIds) return [];
+
+        $servers = ServerV2node::whereIn('id', $serverIds)
+            ->where('show', 0)
+            ->where('protocol', 'nowhere')
+            ->get()
+            ->keyBy('id');
+
+        $result = [];
+        foreach ($serverIds as $serverId) {
+            $server = $servers->get($serverId);
+            if (!$server) continue;
+            if (!in_array($user->group_id, $server->group_id ?? [], true)) continue;
+            $server['type'] = 'v2node';
+            if (isset($server['tls_settings'])) {
+                $server['tls_settings'] = array_diff_key(
+                    $server['tls_settings'],
+                    array_flip(['private_key', 'ech_key'])
+                );
+            }
+            if (isset($server['encryption_settings']['private_key'])) {
+                unset($server['encryption_settings']['private_key']);
+            }
+            $result[] = $server->toArray();
+        }
+        return $result;
+    }
+
+    public function getAvailableUsers($groupId, bool $includeTrafficQuota = false)
+    {
+        $columns = [
+            'id',
+            'uuid',
+            'speed_limit',
+            'device_limit'
+        ];
+        if ($includeTrafficQuota) {
+            $columns = array_merge($columns, ['u', 'd', 'transfer_enable']);
+        }
         return User::whereIn('group_id', $groupId)
             ->whereRaw('u + d < transfer_enable')
             ->where(function ($query) {
@@ -257,12 +302,7 @@ class ServerService
                     ->orWhere('expired_at', NULL);
             })
             ->where('banned', 0)
-            ->select([
-                'id',
-                'uuid',
-                'speed_limit',
-                'device_limit'
-            ])
+            ->select($columns)
             ->get();
     }
 

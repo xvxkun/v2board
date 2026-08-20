@@ -5,6 +5,7 @@ namespace App\Http\Controllers\V1\Admin\Server;
 use App\Http\Controllers\Controller;
 use App\Models\ServerV2node;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use ParagonIE_Sodium_Compat as SodiumCompat;
 use App\Utils\Helper;
 
@@ -21,11 +22,11 @@ class V2nodeController extends Controller
             'listen_ip' => 'nullable',
             'port' => 'required',
             'server_port' => 'required',
-            'protocol' => 'required|in:shadowsocks,vmess,vless,trojan,tuic,hysteria2,anytls',
+            'protocol' => 'required|in:shadowsocks,vmess,vless,trojan,tuic,hysteria2,anytls,nowhere',
             'tls' => 'required|in:0,1,2',
             'tls_settings' => 'nullable|array',
             'flow' => 'nullable|in:xtls-rprx-vision',
-            'network' => 'required|in:tcp,ws,grpc,http,httpupgrade,xhttp',
+            'network' => 'required|in:tcp,ws,grpc,http,httpupgrade,xhttp,mix',
             'network_settings' => 'nullable|array',
             'trusted_x_forwarded_for' => 'nullable|array',
             'encryption' => 'nullable',
@@ -50,6 +51,78 @@ class V2nodeController extends Controller
         }
         if (in_array($params['protocol'], ['hysteria2', 'trojan', 'tuic'])) {
             $params['tls'] = 1;
+        }
+        if ($params['protocol'] === 'nowhere') {
+            if ($params['network'] !== 'mix') {
+                throw ValidationException::withMessages([
+                    'network' => 'Nowhere 必须使用同端口 TLS/QUIC 混合监听',
+                ]);
+            }
+
+            $networkSettings = array_merge([
+                'up' => 'udp',
+                'down' => 'udp',
+                'pool' => 0,
+                'alpn' => 'now/1',
+            ], $params['network_settings'] ?? []);
+            foreach (['up', 'down'] as $direction) {
+                if (!in_array($networkSettings[$direction], ['tcp', 'udp'], true)) {
+                    throw ValidationException::withMessages([
+                        "network_settings.{$direction}" => "Nowhere {$direction} 只能是 tcp 或 udp",
+                    ]);
+                }
+            }
+
+            $networkSettings['pool'] = (int)$networkSettings['pool'];
+            if ($networkSettings['up'] !== 'tcp' || $networkSettings['down'] !== 'tcp') {
+                $networkSettings['pool'] = 0;
+            } elseif ($networkSettings['pool'] < 0 || $networkSettings['pool'] > 9) {
+                throw ValidationException::withMessages([
+                    'network_settings.pool' => 'Nowhere TCP 连接池必须在 0 到 9 之间',
+                ]);
+            }
+
+            $networkSettings['alpn'] = trim((string)$networkSettings['alpn']);
+            if ($networkSettings['alpn'] === '' || strlen($networkSettings['alpn']) > 255) {
+                throw ValidationException::withMessages([
+                    'network_settings.alpn' => 'Nowhere ALPN 必须为 1 到 255 字节',
+                ]);
+            }
+
+            $tlsSettings = $params['tls_settings'] ?? [];
+            if (empty($tlsSettings['server_name'])) {
+                throw ValidationException::withMessages([
+                    'tls_settings.server_name' => 'Nowhere 必须配置受信任证书对应的 SNI',
+                ]);
+            }
+            if (in_array($tlsSettings['cert_mode'] ?? null, ['self', 'remote'], true)) {
+                throw ValidationException::withMessages([
+                    'tls_settings.cert_mode' => 'Nowhere 不支持自签或面板下发证书，必须使用客户端信任的证书',
+                ]);
+            }
+            $tlsSettings['allow_insecure'] = 0;
+            unset(
+                $tlsSettings['tls_cert'],
+                $tlsSettings['tls_key'],
+                $tlsSettings['pinned_peer_cert_sha256']
+            );
+
+            $params['tls'] = 1;
+            $params['tls_settings'] = $tlsSettings;
+            $params['network_settings'] = [
+                'up' => $networkSettings['up'],
+                'down' => $networkSettings['down'],
+                'pool' => $networkSettings['pool'],
+                'alpn' => $networkSettings['alpn'],
+            ];
+            $params['flow'] = null;
+            $params['encryption'] = null;
+            $params['encryption_settings'] = null;
+            $params['disable_sni'] = 0;
+        } elseif ($params['network'] === 'mix') {
+            throw ValidationException::withMessages([
+                'network' => 'TLS/QUIC 混合监听仅用于 Nowhere 节点',
+            ]);
         }
         if (isset($params['tls']) && (int)$params['tls'] === 2) {
             $keyPair = SodiumCompat::crypto_box_keypair();
