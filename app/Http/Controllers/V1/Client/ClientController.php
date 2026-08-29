@@ -30,15 +30,24 @@ class ClientController extends Controller
                 $serverService->getAvailableServers($user)
             );
             if ($this->supportsNowhere($request, $user)) {
-                $serverId = (int)config('nowhere.subscription_node_id', 0);
-                $hiddenServer = $serverService->getHiddenNowhereServer($user, $serverId);
-                if ($hiddenServer) {
+                $serverIds = (array)config('nowhere.subscription_node_ids', []);
+                if (!$serverIds) {
+                    $serverIds = [(int)config('nowhere.subscription_node_id', 0)];
+                }
+                $hiddenServers = [];
+                foreach (array_unique(array_map('intval', $serverIds)) as $serverId) {
+                    $hiddenServer = $serverService->getHiddenNowhereServer($user, $serverId);
+                    if ($hiddenServer) {
+                        $hiddenServers[] = $hiddenServer;
+                    }
+                }
+                if ($hiddenServers) {
                     $compatibleServers = $this->filterServersForFlag(
                         $servers,
                         'anywhere',
                         $request
                     );
-                    return (new Nowhere($user, $compatibleServers, $hiddenServer))->handle();
+                    return (new Nowhere($user, $compatibleServers, $hiddenServers))->handle();
                 }
             }
             if ($this->supportsFSNinja($request, $user)) {
@@ -149,7 +158,16 @@ class ClientController extends Controller
         if (!config('nowhere.subscription_enabled', false)) {
             return false;
         }
-        if (strtolower(trim((string)$request->header('User-Agent', ''))) !== 'anywhere') {
+        $isAnywhere = strtolower(trim(
+            (string)$request->header('User-Agent', '')
+        )) === 'anywhere';
+        $capabilities = preg_split(
+            '/\s*,\s*/',
+            strtolower((string)$request->header('X-Feisu-Protocol-Capabilities', '')),
+            -1,
+            PREG_SPLIT_NO_EMPTY
+        );
+        if (!$isAnywhere && !in_array('nowhere/1', $capabilities, true)) {
             return false;
         }
         $testUserIds = array_map(

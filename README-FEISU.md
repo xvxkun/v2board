@@ -50,6 +50,7 @@ FSNINJA_USER_KEY_SECRET_FILE=/etc/fsninja/user-key-secret
 
 NOWHERE_SUBSCRIPTION_ENABLED=false
 NOWHERE_SUBSCRIPTION_NODE_ID=0
+NOWHERE_SUBSCRIPTION_NODE_IDS=
 NOWHERE_SUBSCRIPTION_TEST_USER_IDS=
 NOWHERE_USER_PORT_BASE=32400
 NOWHERE_USER_KEY_SECRET_FILE=/absolute/path/to/nowhere-user-key-secret
@@ -57,11 +58,11 @@ NOWHERE_USER_KEY_SECRET_FILE=/absolute/path/to/nowhere-user-key-secret
 
 约束：
 
-- `*_SUBSCRIPTION_NODE_ID` 必须指向 `show=0` 的隐藏节点。
+- `*_SUBSCRIPTION_NODE_ID` 必须指向 `show=0` 的隐藏节点；Nowhere 可用逗号分隔的 `NOWHERE_SUBSCRIPTION_NODE_IDS` 下发多个隐藏节点，并保留单节点字段作为兼容回退。
 - Nowhere 隐藏节点的协议必须为 `nowhere`；FS-Ninja 隐藏节点的协议必须为 `fsninja`。
 - `*_SUBSCRIPTION_TEST_USER_IDS` 是逗号分隔的用户 ID 灰度名单，仓库不保存生产用户 ID。
 - 密钥文件不能提交到 Git；本仓库只保存路径和派生逻辑。
-- Nowhere 客户端使用专用 `User-Agent: anywhere`；FS-Ninja 客户端通过 `X-Feisu-Protocol-Capabilities: fsninja/1` 声明能力。
+- Nowhere 官方客户端使用专用 `User-Agent: anywhere`，飞速客户端通过 `X-Feisu-Protocol-Capabilities: nowhere/1` 声明能力；FS-Ninja 客户端通过同一请求头的 `fsninja/1` 声明能力。
 
 修改 `.env` 后刷新配置缓存：
 

@@ -7,14 +7,17 @@ class Nowhere
     public $flag = '__nowhere_internal__';
 
     private $servers;
-    private $server;
+    private $nowhereServers;
     private $user;
 
-    public function __construct($user, array $servers, array $server = [])
+    public function __construct($user, array $servers, array $nowhereServers = [])
     {
         $this->user = $user;
         $this->servers = $servers;
-        $this->server = $server;
+        if (isset($nowhereServers['protocol'])) {
+            $nowhereServers = [$nowhereServers];
+        }
+        $this->nowhereServers = array_values($nowhereServers);
     }
 
     public function handle()
@@ -25,16 +28,20 @@ class Nowhere
         }
 
         $payload = rtrim($normal, "\r\n");
+        foreach ($this->nowhereServers as $server) {
+            if ($payload !== '') {
+                $payload .= "\n";
+            }
+            $payload .= $this->buildUri($server);
+        }
         if ($payload !== '') {
             $payload .= "\n";
         }
-        $payload .= $this->buildUri() . "\n";
         return base64_encode($payload);
     }
 
-    private function buildUri(): string
+    private function buildUri(array $server): string
     {
-        $server = $this->server;
         if (($server['protocol'] ?? null) !== 'nowhere'
             || ($server['network'] ?? null) !== 'mix'
             || (int)($server['tls'] ?? 0) !== 1) {
@@ -74,10 +81,7 @@ class Nowhere
         }
 
         $key = $this->deriveUserKey();
-        $query = [
-            'up' => $up,
-            'down' => $down,
-        ];
+        $query = ['up' => $up, 'down' => $down];
         if ($up === 'tcp' && $down === 'tcp') {
             $query['pool'] = $pool;
         }
