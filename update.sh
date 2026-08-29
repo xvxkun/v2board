@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 
 if [ ! -d ".git" ]; then
   echo "Please deploy using Git."
@@ -10,8 +11,16 @@ if ! command -v git &> /dev/null; then
     exit 1
 fi
 
-git config --global --add safe.directory $(pwd)
-git fetch --all && git reset --hard origin/master && git pull origin master
+git config --global --add safe.directory "$(pwd)"
+
+update_branch="${V2BOARD_UPDATE_BRANCH:-$(git branch --show-current)}"
+if [ -z "$update_branch" ]; then
+    echo "Unable to determine the update branch. Set V2BOARD_UPDATE_BRANCH explicitly."
+    exit 1
+fi
+
+git fetch origin "$update_branch"
+git reset --hard "origin/$update_branch"
 rm -rf composer.lock composer.phar
 wget https://github.com/composer/composer/releases/latest/download/composer.phar -O composer.phar
 php composer.phar update -vvv

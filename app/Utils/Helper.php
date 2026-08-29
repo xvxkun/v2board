@@ -191,9 +191,59 @@ class Helper
         return "{$scheme}://{$auth}@{$host}:{$port}?{$query}#{$name}\r\n";
     }
 
+    public static function buildSudokuUri($uuid, $server)
+    {
+        $settings = $server['network_settings'] ?? [];
+        $httpmask = $settings['httpmask'] ?? [];
+        $clientKey = (string)($settings['client_key'] ?? '');
+        if ($clientKey === '') {
+            return '';
+        }
+
+        $params = [
+            'v' => '1',
+            'aead' => $settings['aead'] ?? 'chacha20-poly1305',
+            'padding-min' => (int)($settings['padding_min'] ?? 5),
+            'padding-max' => (int)($settings['padding_max'] ?? 15),
+            'table-type' => $settings['ascii'] ?? 'prefer_entropy',
+            'pure-downlink' => !empty($settings['enable_pure_downlink']) ? '1' : '0',
+            'httpmask-disable' => !empty($httpmask['disable']) ? '1' : '0',
+            'httpmask-mode' => $httpmask['mode'] ?? 'auto',
+            'httpmask-tls' => !empty($httpmask['tls']) ? '1' : '0',
+            'httpmask-host' => $httpmask['host'] ?? '',
+            'path-root' => $httpmask['path_root'] ?? '',
+            'multiplex' => $settings['multiplex'] ?? 'off',
+        ];
+
+        $customTables = $settings['custom_tables'] ?? [];
+        if (is_array($customTables) && !empty($customTables)) {
+            $params['custom-tables'] = implode(',', array_values($customTables));
+        } elseif (!empty($settings['custom_table'])) {
+            $params['custom-table'] = $settings['custom_table'];
+        }
+
+        return self::buildUriString(
+            'sudoku',
+            rawurlencode($clientKey),
+            $server,
+            rawurlencode($server['name']),
+            $params
+        );
+    }
+
     public static function formatHost($host)
     {
         return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) ? "[$host]" : $host;
+    }
+
+    public static function mieruUsername($uuid)
+    {
+        return 'u' . substr(hash('sha256', strtolower((string)$uuid)), 0, 16);
+    }
+
+    public static function naiveUsername($uuid)
+    {
+        return 'u' . substr(hash('sha256', strtolower((string)$uuid)), 0, 16);
     }
 
     public static function buildShadowsocksUri($uuid, $server)
@@ -266,6 +316,15 @@ class Helper
                 $config['path'] = $networkSettings['serviceName'] ?? null;
                 break;
 
+            case 'mc1':
+                $config['path'] = $networkSettings['path'] ?? '/';
+                $config['host'] = $networkSettings['host'] ?? ($server['host'] ?? '');
+                $config['mode'] = $networkSettings['mode'] ?? 'auto';
+                if (isset($networkSettings['cidrSegments'])) {
+                    $config['cidr'] = is_array($networkSettings['cidrSegments']) ? implode(',', $networkSettings['cidrSegments']) : $networkSettings['cidrSegments'];
+                }
+                break;
+
             case 'kcp':
                 if (isset($networkSettings['seed'])) {
                     $config['path'] = $networkSettings['seed'];
@@ -283,6 +342,10 @@ class Helper
                 $config['host'] = $networkSettings['host'] ?? null;
                 $config['mode'] = $networkSettings['mode'] ?? 'auto';
                 $config['extra'] = isset($networkSettings['extra']) ? json_encode($networkSettings['extra'], JSON_UNESCAPED_SLASHES) : null;
+                break;
+
+            case 'mundordp':
+                self::configureMundoRdpSettings($networkSettings, $config);
                 break;
         }
 
@@ -348,17 +411,11 @@ class Helper
             'type'=> $server['network'],
         ];
 
-        if(isset($server['network']) && in_array($server['network'], ["grpc", "ws"])){
-            if($server['network'] === "grpc" && isset($server['network_settings']['serviceName'])) {
-                $config['serviceName'] = $server['network_settings']['serviceName'];
-            }
-            if($server['network'] === "ws") {
-                if(isset($server['network_settings']['path'])) {
-                    $config['path'] = $server['network_settings']['path'];
-                }
-                if(isset($server['network_settings']['headers']['Host'])) {
-                    $config['host'] = $server['network_settings']['headers']['Host'];
-                }
+        if (isset($server['network']) && isset($server['network_settings'])) {
+            if ($server['network'] === 'mc1') {
+                self::configureMc1Settings($server['network_settings'], $config, $server['host'] ?? '');
+            } elseif (in_array($server['network'], ['grpc', 'ws', 'mundordp'], true)) {
+                self::configureNetworkSettings($server, $config);
             }
         }
         if (!empty($tlsSettings['ech'])) {
@@ -370,6 +427,80 @@ class Helper
         }
         $query = http_build_query($config);
         return "trojan://{$password}@" . self::formatHost($server['host']) . ":{$server['port']}?{$query}#". rawurlencode($server['name']) . "\r\n";
+    }
+
+    public static function buildMxUri($password, $server)
+    {
+        $tlsSettings = $server['tls_settings'] ?? [];
+        $config = [
+            'mode' => 'multi',
+            'security' => '',
+            'type' => $server['network'] ?? 'tcp',
+        ];
+
+        switch ((int)($server['tls'] ?? 0)) {
+            case 1:
+                $config['security'] = 'tls';
+                $config['fp'] = $tlsSettings['fingerprint'] ?? 'chrome';
+                $serverName = $server['server_name'] ?? ($tlsSettings['server_name'] ?? '');
+                if ($serverName !== '') {
+                    $config['sni'] = $serverName;
+                }
+                if (($server['allow_insecure'] ?? ($tlsSettings['allow_insecure'] ?? 0))) {
+                    $config['allowInsecure'] = '1';
+                }
+                break;
+            case 2:
+                $config['security'] = 'reality';
+                $config['pbk'] = $tlsSettings['public_key'] ?? '';
+                $config['sid'] = $tlsSettings['short_id'] ?? '';
+                $serverName = $server['server_name'] ?? ($tlsSettings['server_name'] ?? '');
+                if ($serverName !== '') {
+                    $config['sni'] = $serverName;
+                    $config['servername'] = $serverName;
+                }
+                $config['spx'] = '/';
+                $config['fp'] = $tlsSettings['fingerprint'] ?? 'chrome';
+                break;
+        }
+
+        $networkSettings = $server['network_settings'] ?? ($server['networkSettings'] ?? []);
+        switch ($server['network'] ?? 'tcp') {
+            case 'ws':
+                if (isset($networkSettings['path'])) {
+                    $config['path'] = $networkSettings['path'];
+                }
+                if (isset($networkSettings['headers']['Host'])) {
+                    $config['host'] = $networkSettings['headers']['Host'];
+                }
+                break;
+            case 'grpc':
+                if (isset($networkSettings['serviceName'])) {
+                    $config['serviceName'] = $networkSettings['serviceName'];
+                }
+                break;
+            case 'mc1':
+                $config['path'] = $networkSettings['path'] ?? '/';
+                $config['host'] = $networkSettings['host'] ?? $server['host'];
+                $config['mode'] = $networkSettings['mode'] ?? 'auto';
+                if (isset($networkSettings['cidrSegments'])) {
+                    $config['cidr'] = is_array($networkSettings['cidrSegments']) ? implode(',', $networkSettings['cidrSegments']) : $networkSettings['cidrSegments'];
+                }
+                break;
+            case 'xhttp':
+                $config['type'] = 'jatp';
+                $config['endpoint_path'] = $networkSettings['path'] ?? null;
+                $config['endpoint'] = $networkSettings['host'] ?? $server['host'];
+                if (isset($networkSettings['split']) && $networkSettings['split']) {
+                    $config['split'] = $networkSettings['split'];
+                }
+                break;
+            case 'mundordp':
+                self::configureMundoRdpSettings($networkSettings, $config);
+                break;
+        }
+
+        return self::buildUriString('mx', $password, $server, self::encodeURIComponent($server['name']), $config);
     }
 
     public static function buildHysteriaUri($password, $server)
@@ -464,6 +595,53 @@ class Helper
         return "anytls://{$password}@{$remote}:{$port}/?{$query}#{$name}\r\n";
     }
 
+    public static function buildMieruUri($password, $server)
+    {
+        $settings = $server['network_settings'] ?? [];
+        $params = [
+            'profile' => $server['name'],
+            'mtu' => (int)($settings['mtu'] ?? 1400),
+            'multiplexing' => $settings['multiplexing'] ?? 'MULTIPLEXING_LOW',
+            'handshake-mode' => $settings['handshake_mode'] ?? 'HANDSHAKE_STANDARD',
+            'port' => (string)$server['port'],
+            'protocol' => strtoupper($server['network'] ?? 'tcp'),
+        ];
+
+        $username = rawurlencode(self::mieruUsername($password));
+        $encodedPassword = rawurlencode($password);
+        $host = self::formatHost($server['host']);
+        $query = http_build_query($params, '', '&', PHP_QUERY_RFC3986);
+
+        return "mierus://{$username}:{$encodedPassword}@{$host}?{$query}\r\n";
+    }
+
+    public static function buildNaiveUri($password, $server)
+    {
+        $tlsSettings = $server['tls_settings'] ?? [];
+        $networkSettings = $server['network_settings'] ?? [];
+        $params = [
+            'security' => 'tls',
+            'sni' => $tlsSettings['server_name'] ?? '',
+            'alpn' => 'h2',
+            'insecure' => '0',
+            'allowInsecure' => '0',
+            'type' => 'tcp',
+        ];
+        $insecureConcurrency = (int)($networkSettings['insecure_concurrency'] ?? 0);
+        if ($insecureConcurrency > 0) {
+            $params['insecure-concurrency'] = $insecureConcurrency;
+        }
+
+        $username = rawurlencode(self::naiveUsername($password));
+        $encodedPassword = rawurlencode($password);
+        $host = self::formatHost($server['host']);
+        $port = (int)$server['port'];
+        $name = self::encodeURIComponent($server['name']);
+        $query = http_build_query($params, '', '&', PHP_QUERY_RFC3986);
+
+        return "naive+https://{$username}:{$encodedPassword}@{$host}:{$port}?{$query}#{$name}\r\n";
+    }
+
     /**
      * Generate ECH (Encrypted Client Hello) key pair for sing-box.
      * Produces ech_key (MarshalECHKeys format, for server inbound)
@@ -530,8 +708,14 @@ class Helper
             case 'httpupgrade':
                 self::configureHttpupgradeSettings($settings, $config);
                 break;
+            case 'mc1':
+                self::configureMc1Settings($settings, $config, $server['host'] ?? '');
+                break;
             case 'xhttp':
                 self::configureXhttpSettings($settings, $config);
+                break;
+            case 'mundordp':
+                self::configureMundoRdpSettings($settings, $config);
                 break;
         }
     }
@@ -557,6 +741,16 @@ class Helper
         $config['serviceName'] = $settings['serviceName'] ?? '';
     }
 
+    public static function configureMc1Settings($settings, &$config, $defaultHost = '')
+    {
+        $config['path'] = $settings['path'] ?? '/';
+        $config['host'] = $settings['host'] ?? $defaultHost;
+        $config['mode'] = $settings['mode'] ?? 'auto';
+        if (isset($settings['cidrSegments'])) {
+            $config['cidr'] = is_array($settings['cidrSegments']) ? implode(',', $settings['cidrSegments']) : $settings['cidrSegments'];
+        }
+    }
+
     public static function configureKcpSettings($settings, &$config)
     {
         $config['headerType'] = $settings['header']['type'] ?? 'none';
@@ -577,5 +771,24 @@ class Helper
         $config['host'] = $settings['host'] ?? '';
         $config['mode'] = $settings['mode'] ?? 'auto';
         $config['extra'] = isset($settings['extra']) ? json_encode($settings['extra'], JSON_UNESCAPED_SLASHES) : null;
+    }
+
+    public static function configureMundoRdpSettings($settings, &$config)
+    {
+        $config['username'] = isset($settings['username']) && trim((string)$settings['username']) !== ''
+            ? $settings['username']
+            : 'MundoUser';
+
+        foreach (['certificateFingerprint', 'fakeTitle', 'fakeMessage'] as $field) {
+            if (isset($settings[$field]) && trim((string)$settings[$field]) !== '') {
+                $config[$field] = $settings[$field];
+            }
+        }
+
+        foreach (['acceptProxyProtocol', 'useTLSCertificate'] as $field) {
+            if (array_key_exists($field, $settings)) {
+                $config[$field] = filter_var($settings[$field], FILTER_VALIDATE_BOOLEAN);
+            }
+        }
     }
 }

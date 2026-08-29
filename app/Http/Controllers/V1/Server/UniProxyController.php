@@ -41,7 +41,12 @@ class UniProxyController extends Controller
     {
         ini_set('memory_limit', -1);
         Cache::put(CacheKey::get('SERVER_' . strtoupper($this->nodeType) . '_LAST_CHECK_AT', $this->nodeInfo->id), time(), 3600);
-        $users = $this->serverService->getAvailableUsers($this->nodeInfo->group_id)
+        $includeTrafficQuota = $this->nodeType === 'v2node'
+            && $this->nodeInfo->protocol === 'nowhere';
+        $users = $this->serverService->getAvailableUsers(
+            $this->nodeInfo->group_id,
+            $includeTrafficQuota
+        )
             ->map(function ($user) {
                 return array_filter($user->toArray(), function ($v) {
                     return !is_null($v);
@@ -94,6 +99,11 @@ class UniProxyController extends Controller
     // 后端获取在线数据
     public function alivelist(Request $request)
     {
+        // v2node polls this endpoint even when there is no user traffic.
+        // Treat it as a lightweight heartbeat so fresh idle nodes do not appear offline.
+        Cache::put(CacheKey::get('SERVER_' . strtoupper($this->nodeType) . '_LAST_CHECK_AT', $this->nodeInfo->id), time(), 3600);
+        Cache::put(CacheKey::get('SERVER_' . strtoupper($this->nodeType) . '_LAST_PUSH_AT', $this->nodeInfo->id), time(), 3600);
+        Cache::put(CacheKey::get('SERVER_' . strtoupper($this->nodeType) . '_ONLINE_USER', $this->nodeInfo->id), Cache::get(CacheKey::get('SERVER_' . strtoupper($this->nodeType) . '_ONLINE_USER', $this->nodeInfo->id), 0), 3600);
         $alive = Cache::remember('ALIVE_LIST', 60, function () {
             $userService = new UserService();
             $users = $userService->getDeviceLimitedUsers();
@@ -140,15 +150,9 @@ class UniProxyController extends Controller
             ], 400);
         }
         $updateAt = time();
-
-        $cacheKeys = [];
-        $keyMap = [];
-        foreach ($data as $uid => $_) {
-            if (!is_numeric($uid)) continue;
-            $key = 'ALIVE_IP_USER_' . $uid;
-            $cacheKeys[] = $key;
-            $keyMap[$uid] = $key;
-        }
+        $cacheKeys = array_map(function ($uid) {
+            return 'ALIVE_IP_USER_' . $uid;
+        }, array_keys($data));
 
         if (empty($cacheKeys)) {
             return response([
@@ -163,7 +167,7 @@ class UniProxyController extends Controller
             if (!is_numeric($uid) || !is_array($ips)) {
                 continue; // 跳过无效数据
             }
-            $key = $keyMap[$uid];
+            $key = 'ALIVE_IP_USER_' . $uid;
             $ips_array = $cachedData[$key] ?? [];
 
             // 更新节点数据
@@ -292,6 +296,56 @@ class UniProxyController extends Controller
                     'server_port' => $this->nodeInfo->server_port,
                     'server_name' => $this->nodeInfo->server_name,
                     'padding_scheme' => $this->nodeInfo->padding_scheme
+                ];
+                break;
+            case 'v2node':
+                if ($this->nodeInfo->protocol === 'sudoku') {
+                    $settings = $this->nodeInfo->network_settings ?: [];
+                    $serverSettings = $settings;
+                    unset($serverSettings['client_key']);
+                    $response = [
+                        'host' => $this->nodeInfo->host,
+                        'listen_ip' => $this->nodeInfo->listen_ip,
+                        'server_port' => (int)$this->nodeInfo->server_port,
+                        'network' => 'tcp',
+                        'networkSettings' => $serverSettings,
+                        'network_settings' => $serverSettings,
+                        'protocol' => 'sudoku',
+                        'mode' => 'server',
+                        'transport' => 'tcp',
+                        'local_port' => (int)$this->nodeInfo->server_port,
+                        'key' => $settings['server_key'] ?? '',
+                        'aead' => $settings['aead'] ?? 'chacha20-poly1305',
+                        'padding_min' => (int)($settings['padding_min'] ?? 5),
+                        'padding_max' => (int)($settings['padding_max'] ?? 15),
+                        'ascii' => $settings['ascii'] ?? 'prefer_entropy',
+                        'custom_table' => $settings['custom_table'] ?? '',
+                        'custom_tables' => $settings['custom_tables'] ?? [],
+                        'enable_pure_downlink' => (bool)($settings['enable_pure_downlink'] ?? true),
+                        'multiplex' => $settings['multiplex'] ?? 'off',
+                        'fallback_address' => $settings['fallback_address'] ?? '',
+                        'suspicious_action' => $settings['suspicious_action'] ?? 'fallback',
+                        'httpmask' => $settings['httpmask'] ?? [],
+                    ];
+                    break;
+                }
+                if ($this->nodeInfo->protocol !== 'mx') {
+                    abort(500, 'unsupported v2node protocol');
+                }
+                $tlsSettings = $this->nodeInfo->tls_settings ?: [];
+                $response = [
+                    'host' => $this->nodeInfo->host,
+                    'listen_ip' => $this->nodeInfo->listen_ip,
+                    'server_port' => $this->nodeInfo->server_port,
+                    'network' => $this->nodeInfo->network,
+                    'networkSettings' => $this->nodeInfo->network_settings,
+                    'network_settings' => $this->nodeInfo->network_settings,
+                    'protocol' => 'mx',
+                    'tls' => $this->nodeInfo->tls,
+                    'tls_settings' => $tlsSettings,
+                    'tlsSettings' => $tlsSettings,
+                    'server_name' => $tlsSettings['server_name'] ?? null,
+                    'allow_insecure' => $tlsSettings['allow_insecure'] ?? 0,
                 ];
                 break;
         }

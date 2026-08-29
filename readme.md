@@ -2,11 +2,21 @@
 
 [![](https://img.shields.io/badge/TgChat-@UnOfficialV2board讨论-blue.svg)](https://t.me/unofficialV2board)
 
+## 飞速自维护分支
+
+飞速协议扩展维护在 `agent/feisu-protocols` 分支。新装面板时直接克隆该分支：
+
+    git clone --branch agent/feisu-protocols --single-branch https://github.com/xvxkun/v2board.git
+
+后续执行 `./update.sh` 会继续跟随当前分支，不会自动切回上游 `master`。协议范围、外部服务依赖和维护方法见 [README-FEISU.md](README-FEISU.md)。
+
 ## 本分支支持的后端
  - [修改版V2bX](https://github.com/wyx2685/V2bX)
  - [v2node](https://github.com/wyx2685/v2node)
 
-## 原版迁移步骤
+## 上游原版迁移步骤
+
+> 以下命令会切回 `wyx2685/v2board`，不适用于飞速自维护安装。
 
 按以下步骤进行面板代码文件迁移：
 

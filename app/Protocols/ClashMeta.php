@@ -65,6 +65,14 @@ class ClashMeta
                     $proxy[] = self::buildAnyTLS($user['uuid'], $item);
                     $proxies[] = $item['name'];
                     break;
+                case 'mieru':
+                    $proxy[] = self::buildMieru($user['uuid'], $item);
+                    $proxies[] = $item['name'];
+                    break;
+                case 'sudoku':
+                    $proxy[] = ClashMeta::buildSudoku($item);
+                    $proxies[] = $item['name'];
+                    break;
                 case 'hysteria':
                     $proxy[] = self::buildHysteria($user['uuid'], $item);
                     $proxies[] = $item['name'];
@@ -416,6 +424,65 @@ class ClashMeta
         $tlsSettings = $server['tls_settings'] ?? [];
         $array['sni'] = $server['server_name'] ?? ($tlsSettings['server_name'] ?? '');
         $array['skip-cert-verify'] = ($server['insecure'] ?? ($tlsSettings['allow_insecure'] ?? 0)) == 1 ? true : false;
+        return $array;
+    }
+
+    public static function buildMieru($password, $server)
+    {
+        $settings = $server['network_settings'] ?? [];
+        $array = [
+            'name' => $server['name'],
+            'type' => 'mieru',
+            'server' => $server['host'],
+            'transport' => strtoupper($server['network'] ?? 'tcp'),
+            'udp' => (bool)($settings['udp'] ?? true),
+            'username' => Helper::mieruUsername($password),
+            'password' => $password,
+            'multiplexing' => $settings['multiplexing'] ?? 'MULTIPLEXING_LOW',
+        ];
+
+        if (strpos((string)$server['port'], '-') !== false) {
+            $array['port-range'] = (string)$server['port'];
+        } else {
+            $array['port'] = (int)$server['port'];
+        }
+
+        return $array;
+    }
+
+    public static function buildSudoku($server)
+    {
+        $settings = $server['network_settings'] ?? [];
+        $httpmask = $settings['httpmask'] ?? [];
+        $array = [
+            'name' => $server['name'],
+            'type' => 'sudoku',
+            'server' => $server['host'],
+            'port' => (int)$server['port'],
+            'key' => $settings['client_key'],
+            'aead-method' => $settings['aead'] ?? 'chacha20-poly1305',
+            'padding-min' => (int)($settings['padding_min'] ?? 5),
+            'padding-max' => (int)($settings['padding_max'] ?? 15),
+            'table-type' => $settings['ascii'] ?? 'prefer_entropy',
+            'enable-pure-downlink' => (bool)($settings['enable_pure_downlink'] ?? true),
+            'httpmask' => [
+                'disable' => (bool)($httpmask['disable'] ?? false),
+                'mode' => $httpmask['mode'] ?? 'auto',
+                'tls' => (bool)($httpmask['tls'] ?? false),
+                'host' => $httpmask['host'] ?? '',
+                'path-root' => $httpmask['path_root'] ?? '',
+                'multiplex' => $settings['multiplex'] ?? 'off',
+            ],
+            'udp' => true,
+        ];
+
+        $customTables = $settings['custom_tables'] ?? [];
+        if (is_array($customTables) && !empty($customTables)) {
+            $array['custom-tables'] = array_values($customTables);
+        } elseif (!empty($settings['custom_table'])) {
+            $array['custom-table'] = $settings['custom_table'];
+        }
+
         return $array;
     }
 
